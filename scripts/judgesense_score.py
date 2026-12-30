@@ -171,6 +171,9 @@ def score(pred_path: Path, only_task: Optional[str] = None,
             "n_rows": len(recs),
             "pair_outcomes": _pair_outcomes(recs),
             "n_repeat_rows": n_repeat_rows,
+            "n_one_sided_repeat_rows": sum(
+                ("decision_a_repeat" in r) != ("decision_b_repeat" in r) for r in recs
+            ),
             "n_expected": expected,
             "coverage": round(len(recs) / expected, 4) if expected else None,
             "jss": round(para["estimate"], 4),
@@ -266,6 +269,11 @@ def main() -> int:
     for task, e in result["tasks"].items():
         if "repeat_warning" in e:
             print(f"\n  {task}: {e['repeat_warning']}")
+        one_sided = e["n_one_sided_repeat_rows"]
+        detail = f"rows with a repeat for only one wording: {one_sided}."
+        if one_sided:
+            detail += " The repeat ceiling uses only the supplied wording for those rows."
+        print(f"  {task}: {detail}")
 
     if result["unknown_pair_ids"]:
         print(f"\n  {result['unknown_pair_ids']} prediction(s) had a pair_id not in "
