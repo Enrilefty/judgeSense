@@ -25,7 +25,8 @@ TIMEOUT = 600
 MAX_MISSING = 0.1  # more than 5 of 50 missing answers is too many
 MAX_REPLY_CHARS = 6000
 DROP_ENV = ("CLAUDECODE", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")
-DEFAULT_MODEL = {"claude": "haiku", "codex": ""}
+DEFAULT_MODEL = {"claude": "haiku", "codex": "", "antigravity": ""}
+ANTIGRAVITY_CLI = "agy"
 
 
 class AppError(RuntimeError):
@@ -85,7 +86,34 @@ def codex(model: str, prompt: str, workdir: str) -> dict:
         return _result(outfile.read_text(encoding="utf-8", errors="replace"), ms)
 
 
-ADAPTERS = {"claude": claude, "codex": codex}
+def antigravity(model: str, prompt: str, workdir: str) -> dict:
+    # Stream one user message per process. A share prompt can exceed Windows argv limits.
+    settings = {"toolPermission": "strict", "allowNonWorkspaceAccess": False, "useG1Credits": False,
+                "permissions": {"deny": [f"{action}(*)" for action in
+                                         ("read_file", "write_file", "command", "mcp", "read_url",
+                                          "execute_url", "download_url")]}}
+    args = [ANTIGRAVITY_CLI, "--no-server", "--mode", "plan", "--disable-slash-commands",
+            "--settings", json.dumps(settings), "--input-format", "stream-json", "--output-format",
+            "stream-json", *(["--model", model] if model else [])]
+    message = {"event": "user", "message": {"content": prompt}}
+    out, ms = _exec(args, json.dumps(message) + "\n", workdir)
+    try:
+        event = json.loads(out.rstrip().splitlines()[-1])
+        if event["event"] != "result":
+            raise ValueError
+        result = event["result"]
+        if result["status"] != "SUCCESS":
+            raise AppError(f"agy reported {result['status']}")
+        reply = result["response"]
+        if not isinstance(reply, str) or not reply.strip():
+            raise ValueError
+        usage = result.get("usage") or {}
+        return _result(reply, ms, tokens_in=usage.get("input_tokens"), tokens_out=usage.get("output_tokens"))
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        raise AppError("agy did not return the expected result") from None
+
+
+ADAPTERS = {"claude": claude, "codex": codex, "antigravity": antigravity}
 
 
 def safe(text, limit: int) -> str:

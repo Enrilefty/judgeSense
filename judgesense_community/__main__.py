@@ -66,7 +66,7 @@ def _gh_login() -> str:
 def _menu(a, ask) -> None:
     """Fill in the engine from a numbered menu of what this computer has."""
     options = [(f"{name} app, your own login: about 4 messages", "app", name)
-               for name in apps.ADAPTERS if shutil.which(name)]
+               for name in apps.ADAPTERS if shutil.which(apps.ANTIGRAVITY_CLI if name == "antigravity" else name)]
     options += [(f"local model {m}: about 200 short local calls, free", "local_model", m)
                 for m in run.ollama_models(a.base_url or run.OLLAMA_URL)]
     options.append(("any chat (ChatGPT, Gemini, ...): copy and paste 4 messages", "manual", "manual"))
